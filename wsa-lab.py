@@ -173,9 +173,9 @@ ERR = WARN = OK = ""
 
 def refresh_colors(settings):
     global BODY, TITLE, BORDER, VAL, DIM, ERR, WARN, OK
-    text_name   = settings.get("theme_text",   "matrix")
+    text_name   = settings.get("theme_text",   "monochrome")
     title_name  = settings.get("theme_title",  "matrix")
-    layout_name = settings.get("theme_layout", "follow")
+    layout_name = settings.get("theme_layout", "matrix")
 
     body_rgb   = PALETTES.get(text_name,  PALETTES["matrix"])
     title_rgb  = PALETTES.get(title_name, PALETTES["matrix"])
@@ -596,9 +596,9 @@ def migrate_old_theme(settings):
         settings.setdefault("theme_text",   text)
         settings.setdefault("theme_title",  title)
         settings.setdefault("theme_layout", layout)
-    settings.setdefault("theme_text",   "matrix")
+    settings.setdefault("theme_text",   "monochrome")
     settings.setdefault("theme_title",  "matrix")
-    settings.setdefault("theme_layout", "follow")
+    settings.setdefault("theme_layout", "matrix")
     return settings
 
 
@@ -1344,9 +1344,9 @@ def show_theme_category_menu(settings):
         clear_screen()
         show_header()
         show_adapters(settings)
-        text_name   = settings.get("theme_text",   "matrix")
+        text_name   = settings.get("theme_text",   "monochrome")
         title_name  = settings.get("theme_title",  "matrix")
-        layout_name = settings.get("theme_layout", "follow")
+        layout_name = settings.get("theme_layout", "matrix")
         layout_disp = "follow text colour" if layout_name == "follow" else layout_name
 
         print(f"   {TITLE}THEMES AND LAYOUT{RESET}")
