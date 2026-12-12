@@ -133,7 +133,7 @@ cd wsa-lab
 sudo python3 wsa-lab.py
 ```
 
-No separate setup script is needed. On first run it asks for the AP interface and the internet-sharing interface and saves them to `~/.config/wsa-lab/settings.json`. Later runs go straight to the menu.
+No separate setup script is needed. On first run it auto-detects the AP and internet interfaces, saves them to `~/.config/wsa-lab/settings.json`, and goes straight to the menu. To change them later, use main-menu option **2 Adapter settings**, or run with `--reconfigure`.
 
 ### Example: a WEP lab in about 15 seconds
 

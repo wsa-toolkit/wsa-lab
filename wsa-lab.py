@@ -1478,6 +1478,34 @@ def run_ap(choice, settings, args):
 
 
 # ---------------------------------------------------------------- main
+def detect_interfaces():
+    """Auto-detect AP + internet interfaces without prompting."""
+    wl = list_wireless_interfaces()
+    if not wl:
+        return None
+    ap = wl[0]
+    for iface in wl:
+        _, mode = get_iface_info(iface)
+        if "AP" not in mode:
+            ap = iface
+            break
+    internet = ""
+    try:
+        out = subprocess.run(
+            ["ip", "route", "show", "default"],
+            capture_output=True, text=True
+        ).stdout
+        m = re.search(r"\bdev (\S+)", out)
+        if m and m.group(1) != ap:
+            internet = m.group(1)
+    except Exception:
+        pass
+    if not internet:
+        others = list_other_up_interfaces(ap)
+        internet = others[0] if others else ""
+    return {"ap_iface": ap, "mgmt_iface": internet}
+
+
 def main():
     if os.geteuid() != 0:
         sys.stderr.write("ERROR: must be run as root\n")
@@ -1515,13 +1543,28 @@ def main():
 
     settings = None if "--reconfigure" in args else load_settings()
     if settings is None:
-        settings = prompt_interfaces()
-        if settings is None:
-            clear_screen()
-            print(f"\n  {DIM}cancelled - no settings configured{RESET}\n")
-            sys.exit(0)
-        save_settings(settings)
-        print(f"\n  {OK}saved to {SETTINGS_FILE}{RESET}\n")
+        auto = None if "--reconfigure" in args else detect_interfaces()
+        if auto is not None:
+            settings = auto
+            save_settings(settings)
+            print(f"\n  {OK}auto-detected: AP={settings['ap_iface']} internet={settings.get('mgmt_iface') or '(none)'}{RESET}\n")
+        else:
+            _theme = {}
+            if os.path.exists(SETTINGS_FILE):
+                try:
+                    with open(SETTINGS_FILE) as _f:
+                        _theme = {k: v for k, v in json.load(_f).items() if k.startswith("theme_")}
+                except (json.JSONDecodeError, OSError):
+                    pass
+            migrate_old_theme(_theme)
+            refresh_colors(_theme)
+            settings = prompt_interfaces()
+            if settings is None:
+                clear_screen()
+                print(f"\n  {DIM}cancelled - no settings configured{RESET}\n")
+                sys.exit(0)
+            save_settings(settings)
+            print(f"\n  {OK}saved to {SETTINGS_FILE}{RESET}\n")
 
     migrate_old_theme(settings)
     refresh_colors(settings)
