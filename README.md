@@ -1,4 +1,12 @@
-# wsa-lab
+# wsa-lab - Wireless Practice Range
+
+| | |
+|---|---|
+| **Version** | 0.1.1 |
+| **Author** | Astite Abdelkader ([@443k](https://github.com/443k)) |
+| **License** | GPL-2.0-or-later |
+| **Homepage** | https://github.com/wsa-toolkit/wsa-lab |
+| **Language** | Python 3 |
 
 **A one-command wireless practice range for learning security assessment.**
 Companion to [WSA](https://github.com/wsa-toolkit/wsa), and usable with any wireless assessment tool that needs a safe, reproducible target.
