@@ -15,12 +15,17 @@ wsa-lab brings up a self-contained lab access point for authorized security trai
 
 ## Why this tool
 
-Students need wireless targets they are allowed to test. The alternatives are:
+Students need wireless targets they are allowed to test. Building one by hand means aligning several tools for every protocol:
 
-- **Too complex:** hand-editing hostapd configs, dnsmasq and iptables for each protocol, then undoing it all afterwards.
-- **Too risky:** practising on a home or neighbour's network.
+- write a `hostapd` config for the chosen security profile
+- start `dnsmasq` with a matching DHCP range
+- wire `iptables` / NAT if internet access is wanted
+- configure FreeRADIUS users for Enterprise modes
+- switch the interface to AP mode and restore it afterwards
 
-wsa-lab is the "create a target" side of wireless training. A student picks a protocol and gets a working lab AP in about ten seconds, so there is no reason to practise on anyone else's network.
+Doing this manually for each protocol, then undoing it all, is error-prone and slows a class down.
+
+`wsa-lab` wraps those steps into one menu. A student picks a protocol and gets a working lab AP in about ten seconds, isolated on `192.168.99.0/24`, reproducible, and cleaned up on exit. There is no reason to practise on anyone else's network.
 
 ## Who this is for
 
@@ -33,14 +38,9 @@ wsa-lab is the "create a target" side of wireless training. A student picks a pr
 
 wsa-lab is an AP generator, not an assessment tool. It produces targets; you point your own tools at them.
 
-The primary companion is the [WSA assessment framework](https://github.com/wsa-toolkit/wsa), which guides a human-controlled assessment (capture, analyse, report) and produces NIST SP 800-53 mapped reports. WSA's workflow maps directly to wsa-lab's SSIDs, credentials and protocols.
+The primary companion is the [WSA assessment framework](https://github.com/wsa-toolkit/wsa), which guides a human-controlled assessment (capture, analyse, report) and produces NIST SP 800-53 mapped reports.
 
-It also works with other tools that need a controlled AP to test against, for example:
-
-- `aircrack-ng`: handshake capture and WEP IV collection
-- `hostapd-mana`: rogue-AP testing against the lab APs
-- `hashcat` / `john`: offline recovery on material captured from the lab
-- your own scripts, detection tools and classroom exercises
+It also works with any tool that needs a controlled AP to test against, for example `aircrack-ng` for handshake capture and WEP IV collection.
 
 ## Safety and scope
 
@@ -48,7 +48,6 @@ wsa-lab transmits **real radio signals** when it runs on a physical adapter. To 
 
 - Use it **only on adapters and networks you own**, and never against anyone else's network.
 - Neighbouring devices can see the lab SSID. Choose a unique lab SSID, keep transmit power low where your adapter allows, and follow your local radio regulations.
-- Use `--no-share` when the lab does not need internet access, so the lab network stays isolated.
 - Default credentials in this README are for lab use only. Change them if the AP is reachable by anyone else.
 - Run it in a VM or on a dedicated test machine where possible.
 
@@ -78,39 +77,14 @@ AP SECURITY PROFILE
 
 (`mixte` in the menu means mixed or transition mode.)
 
+All 15 profiles are verified end-to-end (AP, client authentication, DHCP, internet) on Kali 2026.x — bare-metal (Intel `iwlwifi`) and VirtualBox with TP-Link Archer T2U Nano (RTL8811AU, USB `2357:011e`) using the morrownr `8821au` DKMS driver. Clients tested: Galaxy A02 (Android 11), Galaxy Tab S9+ (Android 13). Modes 14 and 15 ship as templates and are verified after editing. Mode 3 (WEP) requires `hostapd-wep` built with `CONFIG_WEP=y`. Mode 9 (OWE) is driver-dependent — see Known issues.
+
 Every mode is:
 
 - **Pre-configured:** sensible defaults, no editing required.
 - **Reproducible:** the same commands produce the same AP every time.
-- **Contained:** its own subnet (192.168.99.0/24); internet sharing is optional.
+- **Contained:** its own subnet (`192.168.99.0/24`); internet sharing is optional.
 - **Cleaned up:** Ctrl+C stops all services and restores the system state.
-
-## Verified modes
-
-Tested end-to-end (AP, client authentication, DHCP, internet) on Kali 2026.x.
-
-- **Environments:** VirtualBox VM (internal wlan0) and a physical TP-Link Archer T2U Nano (RTL8811AU, USB 2357:011e).
-- **Clients:** Galaxy A02 (Android 11), Galaxy Tab S9+ (Android 13).
-
-| #  | Protocol                     | Status        |
-|----|------------------------------|---------------|
-| 1  | Open                         | verified      |
-| 2  | Open (MAC Filter)            | verified      |
-| 3  | WEP                          | verified      |
-| 4  | WPA-Personal (TKIP)          | verified      |
-| 5  | WPA-Enterprise (TKIP)        | verified      |
-| 6  | WPA2-Personal (CCMP)         | verified      |
-| 7  | WPA2-Enterprise (CCMP)       | verified      |
-| 8  | WPA/WPA2-Personal (mixed)    | verified      |
-| 9  | OWE                          | partial       |
-| 10 | WPA3-Personal (SAE)          | verified      |
-| 11 | WPA3-Enterprise (EAP-SHA256) | verified      |
-| 12 | WPA2/WPA3-Personal (mixed)   | verified      |
-| 13 | WPA2/WPA3-Enterprise (mixed) | verified      |
-| 14 | Custom Personal              | user template |
-| 15 | Custom Enterprise            | user template |
-
-**12 of 15 entries are fully verified** through the full chain. Mode 9 (OWE) partially works (see Known issues). Modes 14 and 15 are templates that need user configuration.
 
 ## Requirements
 
@@ -122,16 +96,117 @@ Tested end-to-end (AP, client authentication, DHCP, internet) on Kali 2026.x.
 
 For specific modes:
 
-- **WEP (mode 3):** hostapd must be compiled with `CONFIG_WEP=y` (stock Kali hostapd 2.10+ does not include it)
+- **WEP (mode 3):** `hostapd` must be compiled with `CONFIG_WEP=y` (stock Kali hostapd 2.10+ does not include it)
 - **Enterprise (modes 5, 7, 11, 13, 15):** `freeradius` and `freeradius-utils`
-- **WPA3 (modes 10 to 13):** hostapd 2.9+ with SAE support (stock Kali hostapd 2.11 is fine)
+- **WPA3 (modes 10 to 13):** `hostapd` 2.9+ with SAE support (stock Kali hostapd 2.11 is fine)
 
 ### Hardware
 
-Any adapter that supports AP mode. Tested reference: TP-Link Archer T2U Nano (RTL8811AU) and VirtualBox internal wlan0.
+Any adapter that supports **AP mode**. Check with:
 
-- WPA3-Enterprise and full enterprise flows need PMF (802.11w) in AP mode. Most adapters have it, but some cheap Realtek chips do not.
-- OWE needs the Diffie-Hellman exchange in AP mode. Confirmed non-working: rtl8821au (T2U Nano). See Known issues.
+```bash
+iw list | sed -n '/Supported interface modes/,/^$/p'
+```
+
+`AP` must be listed. Tested reference:
+
+- **TP-Link Archer T2U Nano (RTL8811AU)** with the morrownr `8821au` DKMS driver
+- **Intel iwlwifi** on bare-metal Kali
+
+Known non-AP adapter:
+
+- **Alfa AWUS036H (RTL8187L)** returns `Operation not supported (-95)` on `iw dev set type __ap`. Use it for monitor/injection only.
+
+Notes:
+
+- WPA3-Enterprise and full Enterprise flows need PMF (802.11w) in AP mode. Most adapters have it, but some cheap Realtek chips do not.
+- OWE needs the Diffie-Hellman exchange in AP mode. Some 8811AU drivers do not complete it; the morrownr `8821au` driver and Intel `iwlwifi` are verified. See Known issues.
+
+## VM setup (recommended)
+
+A VirtualBox VM with an AP-capable USB adapter is the most reproducible setup. The reference adapter is the TP-Link Archer T2U Nano (RTL8811AU) using the morrownr `8821au` DKMS driver.
+
+1. Create a Kali rolling VM.
+2. Set the VM USB controller to **USB 2.0 (EHCI)**.
+3. Attach the adapter through **Devices → USB**.
+
+Run this setup once:
+
+```bash
+# 1. sources + update
+echo 'deb https://mirrors.dotsrc.org/kali/ kali-rolling main contrib non-free non-free-firmware' \
+  | sudo tee /etc/apt/sources.list > /dev/null
+sudo apt update
+
+# 2. kernel: install, reboot, verify, hold
+sudo apt install -y linux-image-amd64 linux-headers-amd64
+sudo reboot
+```
+
+After reboot:
+
+```bash
+uname -r                       # expect 7.2.15+kali-amd64
+
+sudo apt-mark hold linux-image-amd64 linux-headers-amd64 \
+                    linux-image-$(uname -r) linux-headers-$(uname -r)
+
+# 3. dependencies
+sudo apt install -y \
+  linux-headers-$(uname -r) build-essential bc dkms git wget \
+  pkg-config libnl-3-dev libnl-genl-3-dev libnl-route-3-dev libssl-dev \
+  hostapd dnsmasq freeradius freeradius-utils iptables
+
+# 4. hostapd-wep (mode 3)
+cd /tmp && wget https://w1.fi/releases/hostapd-2.11.tar.gz && tar xzf hostapd-2.11.tar.gz
+cd hostapd-2.11/hostapd && cp defconfig .config && echo "CONFIG_WEP=y" >> .config
+grep CONFIG_WEP .config
+make -j$(nproc)
+sudo cp hostapd /usr/local/sbin/hostapd-wep
+sudo chmod +x /usr/local/sbin/hostapd-wep
+strings /usr/local/sbin/hostapd-wep | grep -m1 wep_key0
+
+# 5. morrownr 8821au driver (T2U Nano)
+cd /tmp && rm -rf 8821au-20210708
+git clone https://github.com/morrownr/8821au-20210708
+cd 8821au-20210708
+sudo ./install-driver.sh NoPrompt
+
+# safety patch: no-op on 7.2, needed only if kernel is 7.0-7.1
+sudo sed -i '7620s/7, 0, 0/7, 2, 0/' \
+  /usr/src/rtl8821au-5.12.5.2/os_dep/linux/ioctl_cfg80211.c 2>/dev/null || true
+
+echo "8821au" | sudo tee /etc/modules-load.d/8821au.conf
+sudo modprobe 8821au
+
+# 6. bind T2U to 8821au (not the in-kernel rtw88_8821au)
+cat <<'BLACKLIST' | sudo tee /etc/modprobe.d/8821au-blacklist.conf
+blacklist rtw88_8821au
+blacklist rtw88_8821a
+blacklist rtw88_88xxa
+blacklist rtw88_usb
+blacklist rtw88_core
+BLACKLIST
+
+sudo modprobe -r rtw88_8821au rtw88_usb rtw88_8821a rtw88_88xxa rtw88_core
+sudo modprobe 8821au
+
+# 7. verify
+lsusb | grep 2357:011e
+ethtool -i wlan0 | grep driver   # must show: driver: 8821au
+```
+
+Then clone and run:
+
+```bash
+git clone https://github.com/wsa-toolkit/wsa-lab.git
+cd wsa-lab
+sudo python3 wsa-lab.py
+```
+
+For another AP-capable adapter, skip steps 4–6 as needed, but keep `hostapd-wep` for mode 3. Verify with `iw list` that `AP` appears under *Supported interface modes*.
+
+**Classroom tip:** run `wsa-lab` in the AP VM and the assessment tool (e.g. WSA) in a second VM with its own USB adapter. The two VMs communicate over the air; no virtual network between them is needed.
 
 ## Quick start
 
@@ -141,7 +216,7 @@ cd wsa-lab
 sudo python3 wsa-lab.py
 ```
 
-No separate setup script is needed. On first run it auto-detects the AP and internet interfaces, saves them to `~/.config/wsa-lab/settings.json`, and goes straight to the menu. To change them later, use main-menu option **2 Adapter settings**, or run with `--reconfigure`.
+No separate setup script is needed. On first run it prompts for the AP and internet interfaces, saves them to `~/.config/wsa-lab/settings.json`, and goes straight to the menu. To change them later, use main-menu option **2 Adapter settings**, or run with `--reconfigure`.
 
 ### Example: a WEP lab in about 15 seconds
 
@@ -168,19 +243,19 @@ The client is on the lab network with DHCP. Run WSA or any assessment tool again
 
 ### Main menu
 
-| Option | Purpose                                               |
-|--------|-------------------------------------------------------|
-| 1      | Initiate AP: pick a protocol and run                  |
-| 2      | Adapter settings: change the AP or internet interface |
-| 3      | Themes and layout: 20 palettes, 3 slots               |
+| Option | Purpose |
+|---|---|
+| 1 | Initiate AP: pick a protocol and run |
+| 2 | Adapter settings: change the AP or internet interface |
+| 3 | Themes and layout: 20 palettes, 3 slots |
 
 ### Per-mode submenu
 
-| Option | Purpose                                                     |
-|--------|-------------------------------------------------------------|
-| 1      | Edit configuration: opens the hostapd config in your editor |
-| 2      | Edit users/passwords (Enterprise modes only)                |
-| 3      | Run AP                                                      |
+| Option | Purpose |
+|---|---|
+| 1 | Edit configuration: opens the hostapd config in your editor |
+| 2 | Edit users/passwords (Enterprise modes only) |
+| 3 | Run AP |
 
 Edits are saved to `~/.config/wsa-lab/MODE.conf` and reused next run. Delete the file to return to the template default.
 
@@ -188,23 +263,23 @@ Edits are saved to `~/.config/wsa-lab/MODE.conf` and reused next run. Delete the
 
 For lab use only. Change them if anyone else can reach the AP.
 
-| Mode | SSID                            | Credentials                               |
-|------|---------------------------------|-------------------------------------------|
-| 1    | wsa_open_unrestricted           | none                                      |
-| 2    | wsa_open_macfilter              | MAC allowlist                             |
-| 3    | 00_wep                          | key `12345` (ASCII) or `3132333435` (hex) |
-| 4    | wpa1                            | LabPassword123                            |
-| 5    | wsa_wpa_enterprise              | user1 / 12345678                          |
-| 6    | capture_wpa2_personal           | LabPassword123                            | 
-| 7    | wsa_wpa2_enterprise             | user1 / 12345678                          |
-| 8    | wpa21-2                         | Password123456                            |
-| 9    | owe                             | none (Enhanced Open)                      |
-| 10   | Lab_WPA3_2.4GHz                 | password123                               |
-| 11   | wsa_wpa3_enterprise             | user1 / 12345678                          |
-| 12   | wpa32                           | Password123456                            |
-| 13   | wsa_wpa3_wpa2_enterprise        | user1 / 12345678                          |
-| 14   | custom-personal                 | changeme                                  |
-| 15   | custom-enterprise               | user1 / 12345678                          |
+| Mode | SSID | Credentials |
+|---|---|---|
+| 1 | `wsa_open_unrestricted` | none |
+| 2 | `wsa_open_macfilter` | MAC allowlist |
+| 3 | `00_wep` | key `12345` (ASCII) or `3132333435` (hex) |
+| 4 | `wpa1` | `LabPassword123` |
+| 5 | `wsa_wpa_enterprise` | `user1` / `12345678` |
+| 6 | `capture_wpa2_personal` | `LabPassword123` |
+| 7 | `wsa_wpa2_enterprise` | `user1` / `12345678` |
+| 8 | `wpa21-2` | `Password123456` |
+| 9 | `owe` | none (Enhanced Open) |
+| 10 | `Lab_WPA3_2.4GHz` | `password123` |
+| 11 | `wsa_wpa3_enterprise` | `user1` / `12345678` |
+| 12 | `wpa32` | `Password123456` |
+| 13 | `wsa_wpa3_wpa2_enterprise` | `user1` / `12345678` |
+| 14 | `custom-personal` | `changeme` |
+| 15 | `custom-enterprise` | `user1` / `12345678` |
 
 ### Enterprise users
 
@@ -225,7 +300,7 @@ An open network with a MAC allowlist, managed interactively: add a MAC (`AA:BB:C
 
 ## Themes
 
-Three colour slots with 20 palettes each (amber, green, blue, dark_blue, light_blue, military, interpol, nasa, matrix, magenta, monochrome, airodump, neo, military_red, orange, yellow, forest, olive, steel, crimson). Saved to `settings.json`.
+Three colour slots with 20 palettes each (`amber`, `green`, `blue`, `dark_blue`, `light_blue`, `military`, `interpol`, `nasa`, `matrix`, `magenta`, `monochrome`, `airodump`, `neo`, `military_red`, `orange`, `yellow`, `forest`, `olive`, `steel`, `crimson`). Saved to `settings.json`.
 
 ## Command-line options
 
@@ -253,13 +328,13 @@ Checked by a crash test: 5 consecutive `kill -9` and restart cycles pass.
 
 ## Known issues
 
-### OWE client authentication fails on rtl8821au
+### OWE client authentication fails on some 8811AU drivers
 
 **Symptom:** the AP broadcasts the `owe` SSID with a correct beacon (AKM=18, PMF required). The client sees "Enhanced Open", tries to connect, and fails silently.
 
-**Cause:** the out-of-tree rtl8821au driver (used by the TP-Link Archer T2U Nano) advertises OWE support in nl80211 but cannot complete the Diffie-Hellman exchange in AP mode.
+**Cause:** some 8811AU drivers advertise OWE support in nl80211 but cannot complete the Diffie-Hellman exchange in AP mode. Confirmed with the in-kernel `rtw88_8821au` driver.
 
-**Workaround:** use an Atheros AR9271 (Alfa AWUS036NHA, TP-Link TL-WN722N v1) or a MediaTek MT7612U (Alfa AWUS036ACM) adapter.
+**Workaround:** use the morrownr `8821au` DKMS driver (see VM setup), or an Atheros AR9271 (Alfa AWUS036NHA, TP-Link TL-WN722N v1) / MediaTek MT7612U (Alfa AWUS036ACM) adapter.
 
 ### GCMP not supported on rtl8821au
 
@@ -271,11 +346,11 @@ Checked by a crash test: 5 consecutive `kill -9` and restart cycles pass.
 
 ### airodump-ng shows WPA3-Enterprise as WPA2
 
-**Symptom:** scanning a mode 11 AP with airodump-ng or any tool built on the aircrack-ng suite shows WPA2 CCMP with a blank AUTH column.
+**Symptom:** scanning a mode 11 AP with `airodump-ng` or any tool built on the aircrack-ng suite shows WPA2 CCMP with a blank AUTH column.
 
-**Cause:** airodump-ng has no label for AKM=5 (WPA-EAP-SHA256).
+**Cause:** `airodump-ng` has no label for AKM=5 (WPA-EAP-SHA256).
 
-**Verification:** the beacon is correct. tcpdump/tshark shows AKM=5 in the RSN IE, Android shows "WPA3-Enterprise", and clients authenticate. This is a scanner display limitation, not a wsa-lab issue. A future WSA release will add AKM=5 to its classifier.
+**Verification:** the beacon is correct. `tcpdump`/`tshark` shows AKM=5 in the RSN IE, Android shows "WPA3-Enterprise", and clients authenticate. This is a scanner display limitation, not a wsa-lab issue. A future WSA release will add AKM=5 to its classifier.
 
 ### WPA3 needs capable client hardware
 

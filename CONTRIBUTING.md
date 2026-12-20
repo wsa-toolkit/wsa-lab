@@ -8,16 +8,18 @@ Open an issue on GitHub. Include:
 - Adapter model and driver
 - Output of `iw dev` before starting
 - Client device (OS, model) used to test
-- For enterprise modes: relevant excerpt from `/tmp/freeradius.log`
+- For Enterprise modes: relevant excerpt from `/tmp/freeradius.log`
 
 ## Testing new adapters
 
-If you verify wsa-lab on a new adapter, add a row to the "Tested
-hardware" section in `CHANGELOG.md` and open a PR. Include:
+If you verify wsa-lab on a new adapter, add a row to the **Hardware**
+section in `README.md` (or `docs/adapter-matrix.md` if present) and open a PR.
+Include:
 
 - Adapter name and chipset
-- Kernel version
+- Driver and kernel version
 - Which protocols you tested
+- Any mode-specific requirements (`hostapd-wep`, morrownr DKMS driver, etc.)
 
 ## Pull requests
 
