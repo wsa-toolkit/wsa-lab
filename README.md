@@ -53,7 +53,16 @@ AP SECURITY PROFILE
 iw list | sed -n '/Supported interface modes/,/^$/p'
 ```
 
-`AP` must be listed. Tested: TP-Link Archer T2U Nano (RTL8811AU) with morrownr `8821au` DKMS driver; Intel `iwlwifi` on bare metal. **Not AP-capable:** Alfa AWUS036H (RTL8187L) — returns `-95`; monitor/injection only.
+`AP` must be listed. Tested on Kali VM with:
+
+- **Adapter:** TP-Link Archer T2U Nano (RTL8811AU)
+- **USB ID:** `2357:011e`
+- **Driver:** morrownr `8821au` DKMS (`ethtool -i wlan0` must show `driver: 8821au`, not `rtw88_8821au`)
+
+```bash
+lsusb | grep 2357:011e
+ethtool -i wlan0 | grep driver
+```
 
 ## VM setup
 
