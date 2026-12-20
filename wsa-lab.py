@@ -573,13 +573,19 @@ def show_header():
 
 
 def show_adapters(settings):
+    ap   = settings.get("ap_iface", "")
+    mgmt = settings.get("mgmt_iface", "")
     print(f"   {TITLE}ADAPTERS{RESET}")
-    for key in ("ap_iface", "mgmt_iface"):
-        iface = settings.get(key, "")
-        if not iface:
-            continue
-        mac, mode = get_iface_info(iface)
-        print(f"      {BODY}{iface:<12}{mac:<20}{mode}{RESET}")
+    if ap:
+        mac, _ = get_iface_info(ap)
+        print(f"      {VAL}AP adapter        {ap:<12} {mac:<20}{RESET}")
+    else:
+        print(f"      {DIM}AP adapter        (not set){RESET}")
+    if mgmt:
+        mac, _ = get_iface_info(mgmt)
+        print(f"      {VAL}Internet adapter  {mgmt:<12} {mac:<20}{RESET}")
+    else:
+        print(f"      {DIM}Internet adapter  (none — isolated lab){RESET}")
     print()
 
 
@@ -609,16 +615,18 @@ def load_settings():
         with open(SETTINGS_FILE) as f:
             s = json.load(f)
     except (json.JSONDecodeError, OSError):
-        print(f"  {WARN}settings file unreadable - re-prompting{RESET}")
+        print(f"  {WARN}settings file unreadable - starting fresh{RESET}")
         return None
     ap   = s.get("ap_iface", "")
     mgmt = s.get("mgmt_iface", "")
-    if not interface_exists(ap):
-        print(f"  {WARN}saved AP interface '{ap}' not found - re-prompting{RESET}")
-        return None
+    if ap and not interface_exists(ap):
+        print(f"  {WARN}saved AP interface '{ap}' not found - cleared{RESET}")
+        s["ap_iface"] = ""
     if mgmt and not interface_exists(mgmt):
-        print(f"  {WARN}saved internet interface '{mgmt}' not found - re-prompting{RESET}")
-        return None
+        print(f"  {WARN}saved internet interface '{mgmt}' not found - cleared{RESET}")
+        s["mgmt_iface"] = ""
+    if s.get("ap_iface") and s.get("ap_iface") == s.get("mgmt_iface"):
+        s["mgmt_iface"] = ""
     return migrate_old_theme(s)
 
 
@@ -631,9 +639,8 @@ def save_settings(s):
     chown_user(SETTINGS_FILE)
 
 
-def prompt_interfaces(current=None):
-    """Interactive interface selection. Each step re-renders full WSA screen.
-    Returns dict {'ap_iface', 'mgmt_iface'} or None if cancelled."""
+def pick_ap_adapter(settings):
+    """Choose an AP adapter from all wireless interfaces (iw dev)."""
     wl = list_wireless_interfaces()
     if not wl:
         clear_screen()
@@ -642,78 +649,105 @@ def prompt_interfaces(current=None):
         print()
         print(f"      Plug in a compatible wireless adapter")
         print(f"      Verify it appears with:  iw dev")
-        print(f"      See wsa-lab-setup.sh for driver installation")
         print()
-        sys.exit(1)
-
-    # ── Step 1: pick AP interface ───────────────────────────
-    if len(wl) == 1:
-        ap = wl[0]
-    else:
-        ap = None
-        while ap is None:
-            clear_screen()
-            show_header()
-            if current:
-                show_adapters(current)
-            print(f"   {TITLE}INTERFACE SETUP{RESET}")
-            print()
-            print(f"      {BODY}Wireless (AP):{RESET}")
-            for i, iface in enumerate(wl, 1):
-                mac, mode = get_iface_info(iface)
-                print(f"         {VAL}{i}  {iface:<12} {mac:<20} {mode}{RESET}")
-            print()
-            sel = safe_input(f"   {TITLE}SELECT OPTION [0 to cancel]{RESET}: ")
-            if sel in ("0", ""):
-                return None
-            try:
-                ap = wl[int(sel) - 1]
-            except (ValueError, IndexError):
-                continue
-
-    # ── Step 2: pick internet interface ─────────────────────
-    others = list_other_up_interfaces(ap)
-    mgmt = ""
-    if others:
-        chosen = False
-        while not chosen:
-            clear_screen()
-            show_header()
-            print(f"   {TITLE}INTERFACE SETUP{RESET}")
-            print()
-            print(f"      {BODY}Wireless (AP):{RESET}  {VAL}{ap}{RESET}")
-            print()
-            print(f"      {BODY}Internet:{RESET}")
-            for i, iface in enumerate(others, 1):
-                mac, mode = get_iface_info(iface)
-                print(f"         {VAL}{i}  {iface:<12} {mac:<20} {mode}{RESET}")
-            none_idx = len(others) + 1
-            print(f"         {VAL}{none_idx}  none (isolated lab){RESET}")
-            print()
-            sel = safe_input(f"   {TITLE}SELECT OPTION [0 to cancel]{RESET}: ")
-            if sel in ("0", ""):
-                return None
-            if sel.isdigit() and int(sel) == none_idx:
-                mgmt = ""
-                chosen = True
-            else:
-                try:
-                    mgmt = others[int(sel) - 1]
-                    chosen = True
-                except (ValueError, IndexError):
-                    continue
-    else:
-        # No internet candidates — show info, isolated lab
+        safe_input(f"   {DIM}Press Enter to continue{RESET}: ")
+        return None
+    mgmt = settings.get("mgmt_iface", "")
+    while True:
         clear_screen()
         show_header()
-        print(f"   {TITLE}INTERFACE SETUP{RESET}")
+        print(f"   {TITLE}AP ADAPTERS{RESET}")
+        for i, iface in enumerate(wl, 1):
+            mac, mode = get_iface_info(iface)
+            note = f"  {DIM}(locked for internet){RESET}" if iface == mgmt else ""
+            print(f"         {VAL}{i}  {iface:<12} {mac:<20} {mode}{RESET}{note}")
         print()
-        print(f"      {BODY}Wireless (AP):{RESET}  {VAL}{ap}{RESET}")
-        print(f"      {BODY}Internet:{RESET}      {DIM}none detected - isolated lab{RESET}")
-        print()
-        time.sleep(1.5)
+        sel = safe_input(f"   {TITLE}SELECT OPTION [0 to cancel]{RESET}: ")
+        if sel in ("0", ""):
+            return None
+        try:
+            chosen = wl[int(sel) - 1]
+        except (ValueError, IndexError):
+            continue
+        if chosen == mgmt:
+            clear_screen()
+            show_header()
+            print(f"   {WARN}{chosen} is locked as the Internet adapter.{RESET}")
+            print(f"   {DIM}Change the Internet adapter first, then select it for AP.{RESET}")
+            print()
+            safe_input(f"   {DIM}Press Enter to continue{RESET}: ")
+            continue
+        return chosen
 
-    return {"ap_iface": ap, "mgmt_iface": mgmt}
+
+def pick_internet_adapter(settings):
+    """Choose the internet adapter (all UP interfaces except lo and AP iface) or none."""
+    ap = settings.get("ap_iface", "")
+    while True:
+        clear_screen()
+        show_header()
+        cands = []
+        out = subprocess.run(["ip", "-br", "link", "show", "up"],
+                             capture_output=True, text=True).stdout
+        for line in out.split("\n"):
+            if not line.strip():
+                continue
+            name = line.split()[0]
+            if name == "lo" or name == ap:
+                continue
+            cands.append(name)
+        print(f"   {TITLE}INTERNET ADAPTERS{RESET}")
+        for i, iface in enumerate(cands, 1):
+            mac, mode = get_iface_info(iface)
+            print(f"         {VAL}{i}  {iface:<12} {mac:<20} {mode}{RESET}")
+        none_idx = len(cands) + 1
+        print(f"         {VAL}{none_idx}  none (isolated lab){RESET}")
+        print()
+        sel = safe_input(f"   {TITLE}SELECT OPTION [0 to cancel]{RESET}: ")
+        if sel in ("0", ""):
+            return None
+        if sel.isdigit() and int(sel) == none_idx:
+            return ""
+        try:
+            return cands[int(sel) - 1]
+        except (ValueError, IndexError):
+            continue
+
+
+def show_adapter_settings_menu(settings):
+    """Two-slot adapter menu; prevents using the same interface for both roles."""
+    while True:
+        clear_screen()
+        show_header()
+        ap   = settings.get("ap_iface", "")
+        mgmt = settings.get("mgmt_iface", "")
+        print(f"   {TITLE}ADAPTERS{RESET}")
+        if ap:
+            mac, _ = get_iface_info(ap)
+            print(f"      {VAL}1  AP adapter        {ap:<12} {mac:<20}{RESET}")
+        else:
+            print(f"      {DIM}1  AP adapter        (not set){RESET}")
+        if mgmt:
+            mac, _ = get_iface_info(mgmt)
+            print(f"      {VAL}2  Internet adapter  {mgmt:<12} {mac:<20}{RESET}")
+        else:
+            print(f"      {DIM}2  Internet adapter  (none — isolated lab){RESET}")
+        print()
+        sel = safe_input(f"   {TITLE}SELECT OPTION [0 to cancel]{RESET}: ")
+        if sel in ("0", ""):
+            return
+        if sel == "1":
+            chosen = pick_ap_adapter(settings)
+            if chosen:
+                settings["ap_iface"] = chosen
+                if settings.get("mgmt_iface") == chosen:
+                    settings["mgmt_iface"] = ""
+                save_settings(settings)
+        elif sel == "2":
+            chosen = pick_internet_adapter(settings)
+            if chosen is not None:
+                settings["mgmt_iface"] = chosen
+                save_settings(settings)
 
 
 # --------------------------------------------------------- config I/O
@@ -1543,34 +1577,22 @@ def main():
 
     settings = None if "--reconfigure" in args else load_settings()
     if settings is None:
-        auto = None if "--reconfigure" in args else detect_interfaces()
-        if auto is not None:
-            settings = auto
-            save_settings(settings)
-            print(f"\n  {OK}auto-detected: AP={settings['ap_iface']} internet={settings.get('mgmt_iface') or '(none)'}{RESET}\n")
-        else:
-            _theme = {}
-            if os.path.exists(SETTINGS_FILE):
-                try:
-                    with open(SETTINGS_FILE) as _f:
-                        _theme = {k: v for k, v in json.load(_f).items() if k.startswith("theme_")}
-                except (json.JSONDecodeError, OSError):
-                    pass
-            migrate_old_theme(_theme)
-            refresh_colors(_theme)
-            settings = prompt_interfaces()
-            if settings is None:
-                clear_screen()
-                print(f"\n  {DIM}cancelled - no settings configured{RESET}\n")
-                sys.exit(0)
-            save_settings(settings)
-            print(f"\n  {OK}saved to {SETTINGS_FILE}{RESET}\n")
+        settings = {}
+        migrate_old_theme(settings)
+        settings["ap_iface"] = ""
+        settings["mgmt_iface"] = ""
+        save_settings(settings)
 
     migrate_old_theme(settings)
     refresh_colors(settings)
 
     if explicit_mode:
         if "--no-edit" in args:
+            if not settings.get("ap_iface"):
+                sys.stderr.write(
+                    "ERROR: no AP adapter locked. Run without --no-edit, or use the menu "
+                    "(2 Adapter settings) to select one.\n")
+                sys.exit(1)
             run_ap(explicit_mode, settings, args)
             return
         while True:
@@ -1597,15 +1619,21 @@ def main():
             print(f"\n  {DIM}goodbye{RESET}\n")
             return
         if action == "adapters":
-            new_settings = prompt_interfaces(current=settings)
-            if new_settings is not None:
-                settings = new_settings
-                save_settings(settings)
+            show_adapter_settings_menu(settings)
             continue
         if action == "theme":
             show_theme_category_menu(settings)
             continue
         if action == "initiate":
+            if not settings.get("ap_iface"):
+                clear_screen()
+                show_header()
+                show_adapters(settings)
+                print(f"   {WARN}No AP adapter locked.{RESET}")
+                print(f"   {DIM}Select one in 2 Adapter settings first.{RESET}")
+                print()
+                safe_input(f"   {DIM}Press Enter to continue{RESET}: ")
+                continue
             mode = show_mode_menu(settings)
             if mode is None:
                 continue
