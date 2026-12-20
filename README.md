@@ -67,29 +67,20 @@ cd wsa-lab
 sudo python3 wsa-lab.py
 ```
 
-First run prompts for AP + internet interfaces, saves `~/.config/wsa-lab/settings.json`, and opens the menu. Change later via `2 Adapter settings` or `--reconfigure`.
+### Workflow
 
-## Default lab credentials
+1. **Start the tool** — on first run it asks for:
+   - **Wireless (AP)** interface (e.g. `wlan0`)
+   - **Internet** interface (e.g. `eth0`, or *none — isolated lab*)
+   Settings are saved to `~/.config/wsa-lab/settings.json`. Change later via `2 Adapter settings` or `--reconfigure`.
+2. **Initiate AP** (`1`) → choose the protocol from the profile list.
+3. **Optional edits before running:**
+   - `1 Edit configuration` — change SSID, passphrase, WEP key, channel, etc.
+   - `2 Edit users/passwords` — add/change FreeRADIUS users (Enterprise modes 5, 7, 11, 13, 15)
+   - Mode 2 prompts for the **MAC allowlist** interactively
+4. **Run AP** — starts `hostapd`, `dnsmasq` (and FreeRADIUS for Enterprise); Ctrl+C stops everything and restores the interface.
 
-| Mode | SSID | Credentials |
-|---|---|---|
-| 1 | `wsa_open_unrestricted` | none |
-| 2 | `wsa_open_macfilter` | MAC allowlist |
-| 3 | `00_wep` | `12345` (ASCII) / `3132333435` (hex) |
-| 4 | `wpa1` | `LabPassword123` |
-| 5 | `wsa_wpa_enterprise` | `user1` / `12345678` |
-| 6 | `capture_wpa2_personal` | `LabPassword123` |
-| 7 | `wsa_wpa2_enterprise` | `user1` / `12345678` |
-| 8 | `wpa21-2` | `Password123456` |
-| 9 | `owe` | none (Enhanced Open) |
-| 10 | `Lab_WPA3_2.4GHz` | `password123` |
-| 11 | `wsa_wpa3_enterprise` | `user1` / `12345678` |
-| 12 | `wpa32` | `Password123456` |
-| 13 | `wsa_wpa3_wpa2_enterprise` | `user1` / `12345678` |
-| 14 | `custom-personal` | `changeme` |
-| 15 | `custom-enterprise` | `user1` / `12345678` |
-
-Enterprise users are managed in-menu (`Edit users/passwords`, stored in `/etc/freeradius/3.0/mods-config/files/authorize`). Mode 2 MAC allowlist is managed in-menu. Per-mode edits save to `~/.config/wsa-lab/MODE.conf`.
+Edits are saved in `~/.config/wsa-lab/MODE.conf` and reused next run. Delete the file to return to the template default.
 
 ## Command-line options
 
