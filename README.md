@@ -47,13 +47,13 @@ AP SECURITY PROFILE
 - Enterprise modes (5, 7, 11, 13, 15): `freeradius`, `freeradius-utils`
 - WPA3 modes (10–13): `hostapd` 2.9+ with SAE (stock 2.11 is fine)
 
-**Adapter must support AP mode:**
+**Adapter + driver must expose AP mode:**
 
 ```bash
 iw list | sed -n '/Supported interface modes/,/^$/p'
 ```
 
-`AP` must be listed. Tested on Kali VM with:
+`AP` must be listed. The same chip can behave differently depending on the loaded driver — e.g. RTL8811AU with in-kernel `rtw88_8821au` starts the AP but stalls WEP DHCP, while the morrownr `8821au` DKMS driver works; RTL8187L (`rtl8187`) has no AP mode at all in mainline. Verified on Kali VM with:
 
 - **Adapter:** TP-Link Archer T2U Nano (RTL8811AU)
 - **USB ID:** `2357:011e`
